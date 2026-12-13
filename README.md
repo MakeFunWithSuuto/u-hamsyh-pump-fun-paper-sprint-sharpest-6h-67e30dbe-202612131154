@@ -26,6 +26,7 @@ themselves.
 | Exits | loss stop 35% (24% when entered above 35 SOL), give-back lock after +25%, trailing stop at 82% of the peak once 1.4× is reached, time stop after 850 slots unless +35% |
 | Graduation door | sell half at 75 SOL real reserve, the rest at 83 SOL, before the curve completes |
 | Drawdown brake | sizing equity scales down from 22% drawdown to 35% of itself at 40% |
+| Drawdown halt | at 36% drawdown every position is sold and no new risk is taken, so the 50% bar holds in a bad window |
 | Guardrail pacer | 0.011 SOL round trips on liquid curves keep ≥ 20 qualifying coins on a 4.5 h schedule |
 
 Sells are sized against the curve's real SOL reserve with room for the two-slot latency and shrink
@@ -45,6 +46,16 @@ node <kit>/cli/makefun.mjs grade-local --kit <kit> --bot . --driver docker
 ```
 
 Dev window (24 h): +75.06 SOL net PnL, max drawdown 20.7%, 61 coins, both runs byte-identical.
+
+The final is a different, unseen 6 h window, so the dev score alone says little. Two checks:
+
+- **Four 6 h slices of the dev window** (trading only inside each slice, flat at its end):
+  +15.14, +5.34, +6.02, +27.73 SOL; every slice ≥ 24 coins, max drawdown ≤ 30%.
+  Moving any single knob a step either way (buyer count, reserve band, stop, trail) lowered the
+  sum or pushed a slice negative, so the defaults were left where they are rather than tuned further.
+- **`grade-local --stress 20`** (copies rebuilt from shuffled blocks of trades): median −3.22 SOL,
+  best +8.24, worst −4.59. Before the drawdown halt the median was −7.10 and the worst −8.93; the halt
+  is what keeps a window that does not suit the strategy a small loss instead of a disqualification.
 
 ## License
 
