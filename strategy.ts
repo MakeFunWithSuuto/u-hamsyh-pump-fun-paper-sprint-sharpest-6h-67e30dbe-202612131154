@@ -22,6 +22,8 @@ export interface Config {
   ddKnee: number;
   ddEnd: number;
   ddFloor: number;
+  /** Drawdown at which every position is sold and no new risk is taken (the bar is 50%). */
+  haltDrawdown: number;
   probeEquity: number;
   probeImpact: number;
   proof1: number;
@@ -72,6 +74,7 @@ export const DEFAULT_CONFIG: Config = {
   ddKnee: 0.22,
   ddEnd: 0.4,
   ddFloor: 0.35,
+  haltDrawdown: 0.36,
   probeEquity: 0.2,
   probeImpact: 0.14,
   proof1: 1.15,
@@ -192,6 +195,7 @@ export function createStrategy(cfg: Config = DEFAULT_CONFIG): Bot {
   let firstTime: number | null = null;
   let lastTime: number | null = null;
   let peakEquity = 10;
+  let halted = false;
 
   const tapeOf = (mint: Pubkey): CoinTape => {
     let t = tapes.get(mint);
@@ -264,6 +268,7 @@ export function createStrategy(cfg: Config = DEFAULT_CONFIG): Bot {
       }
       peakEquity = Math.max(peakEquity, equity);
       const dd = peakEquity > 0 ? (peakEquity - equity) / peakEquity : 0;
+      if (dd >= cfg.haltDrawdown) halted = true;
       let brake = 1;
       if (dd > cfg.ddKnee && cfg.ddEnd > cfg.ddKnee) {
         brake = 1 - Math.min(1, (dd - cfg.ddKnee) / (cfg.ddEnd - cfg.ddKnee)) * (1 - cfg.ddFloor);
@@ -314,6 +319,7 @@ export function createStrategy(cfg: Config = DEFAULT_CONFIG): Bot {
 
         const stop = tr.entryReserveSol >= cfg.deepReserveSol ? cfg.stopLossDeep : cfg.stopLoss;
         const exit =
+          halted ||
           tr.exiting ||
           (cost > 0 && gain < -stop) ||
           (tr.peakGain >= cfg.lockPeak && gain < cfg.lockFloor) ||
@@ -371,7 +377,7 @@ export function createStrategy(cfg: Config = DEFAULT_CONFIG): Bot {
       };
 
       for (const mint of active) {
-        if (orders.length >= maxOrders) break;
+        if (halted || orders.length >= maxOrders) break;
         const curve = state.curves.get(mint);
         if (curve === undefined || curve.complete || pendingSell.has(mint) || pacer.has(mint)) continue;
         const tr = trades.get(mint);
